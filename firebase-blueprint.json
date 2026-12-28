@@ -1,0 +1,238 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private authenticated player profile and saved preferences isolated from public queries.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "description": "Player callsign shown in game."
+        },
+        "email": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120,
+          "description": "Private Google email address (never copied to public collections)."
+        },
+        "photoURL": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300,
+          "description": "Optional Google avatar URL."
+        },
+        "provider": {
+          "type": "string",
+          "enum": ["google", "guest"],
+          "description": "Sign-in method used for the session."
+        },
+        "isGuest": {
+          "type": "boolean",
+          "description": "True when signed in anonymously as a guest."
+        },
+        "lastRoom": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 14,
+          "pattern": "^[A-Z0-9\\-]+$",
+          "description": "Most recent multiplayer room code."
+        },
+        "favoriteCar": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 64,
+          "description": "Saved vehicle prompt."
+        },
+        "favoriteMods": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 160,
+          "description": "Saved vehicle modification prompt."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest update."
+        }
+      },
+      "required": ["uid", "displayName", "provider", "isGuest", "lastRoom", "createdAt", "updatedAt"]
+    },
+    "PlayerPresence": {
+      "title": "PlayerPresence",
+      "description": "Public cross-device online status record containing zero PII so players can find, drive, and race together.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "description": "Public player callsign."
+        },
+        "photoURL": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300,
+          "description": "Optional public avatar URL."
+        },
+        "isGuest": {
+          "type": "boolean",
+          "description": "True if the player is a guest."
+        },
+        "device": {
+          "type": "string",
+          "enum": ["pc", "mobile"],
+          "description": "Device category the player logged in from."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["lobby", "driving", "racing"],
+          "description": "Current live gameplay activity."
+        },
+        "roomCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 14,
+          "pattern": "^[A-Z0-9\\-]+$",
+          "description": "Active multiplayer room code for direct joining."
+        },
+        "vehicleName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Current selected vehicle name."
+        },
+        "vehicleColor": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "Current vehicle paint hex color."
+        },
+        "archetype": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "pattern": "^[a-z0-9]+$",
+          "description": "Current vehicle 3D archetype."
+        },
+        "online": {
+          "type": "boolean",
+          "description": "Whether the player is currently online."
+        },
+        "lastSeenMs": {
+          "type": "number",
+          "description": "Client epoch ms of last heartbeat for stale-tab filtering."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest heartbeat."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "isGuest",
+        "device",
+        "status",
+        "roomCode",
+        "vehicleName",
+        "vehicleColor",
+        "archetype",
+        "online",
+        "lastSeenMs",
+        "updatedAt"
+      ]
+    },
+    "GameInvite": {
+      "title": "GameInvite",
+      "description": "Cross-device invite asking an online player to join the same room to drive or race together.",
+      "type": "object",
+      "properties": {
+        "fromUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Sender Firebase Auth UID."
+        },
+        "fromName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "description": "Sender display name."
+        },
+        "toUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Recipient Firebase Auth UID."
+        },
+        "roomCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 14,
+          "pattern": "^[A-Z0-9\\-]+$",
+          "description": "Target room code to join."
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["drive", "race"],
+          "description": "Whether to cruise together or start a race."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted", "declined"],
+          "description": "Invite lifecycle state (accepted/declined are terminal)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest status transition."
+        }
+      },
+      "required": ["fromUid", "fromName", "toUid", "roomCode", "mode", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only private profile document storing email and saved garage preferences."
+    },
+    "/presence/{userId}": {
+      "schema": { "$ref": "#/entities/PlayerPresence" },
+      "description": "Public cross-device online status feed (no PII). List queries must filter online == true."
+    },
+    "/invites/{inviteId}": {
+      "schema": { "$ref": "#/entities/GameInvite" },
+      "description": "Peer-to-peer cross-device drive and race invitations visible only to sender and recipient."
+    }
+  }
+}

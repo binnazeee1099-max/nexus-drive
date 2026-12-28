@@ -1,0 +1,176 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Hardened Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidRoomCode(code) {
+      return code is string && code.size() >= 1 && code.size() <= 14 && code.matches('^[A-Z0-9\\-]+$');
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    // --- Validation Blueprint: Private User Profile ---
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'provider', 'isGuest', 'lastRoom', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'photoURL', 'provider',
+          'isGuest', 'lastRoom', 'favoriteCar', 'favoriteMods', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 24
+        && isOptionalString(data, 'email', 120)
+        && isOptionalString(data, 'photoURL', 300)
+        && data.provider in ['google', 'guest']
+        && data.isGuest is bool
+        && isValidRoomCode(data.lastRoom)
+        && isOptionalString(data, 'favoriteCar', 64)
+        && isOptionalString(data, 'favoriteMods', 160)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Validation Blueprint: Public Cross-Device Presence (Zero PII) ---
+    function isValidPlayerPresence(data) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'isGuest', 'device', 'status', 'roomCode',
+          'vehicleName', 'vehicleColor', 'archetype', 'online', 'lastSeenMs', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'photoURL', 'isGuest', 'device', 'status', 'roomCode',
+          'vehicleName', 'vehicleColor', 'archetype', 'online', 'lastSeenMs', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 24
+        && isOptionalString(data, 'photoURL', 300)
+        && data.isGuest is bool
+        && data.device in ['pc', 'mobile']
+        && data.status in ['lobby', 'driving', 'racing']
+        && isValidRoomCode(data.roomCode)
+        && data.vehicleName is string && data.vehicleName.size() >= 1 && data.vehicleName.size() <= 64
+        && data.vehicleColor is string && data.vehicleColor.size() == 7 && data.vehicleColor.matches('^#[0-9a-fA-F]{6}$')
+        && data.archetype is string && data.archetype.size() >= 1 && data.archetype.size() <= 20 && data.archetype.matches('^[a-z0-9]+$')
+        && data.online is bool
+        && (data.lastSeenMs is int || data.lastSeenMs is float) && data.lastSeenMs >= 0
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Validation Blueprint: Cross-Device Drive / Race Invite ---
+    function isValidGameInvite(data) {
+      return data.keys().hasAll(['fromUid', 'fromName', 'toUid', 'roomCode', 'mode', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['fromUid', 'fromName', 'toUid', 'roomCode', 'mode', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.fromUid)
+        && data.fromName is string && data.fromName.size() >= 1 && data.fromName.size() <= 24
+        && isValidId(data.toUid)
+        && isValidRoomCode(data.roomCode)
+        && data.mode in ['drive', 'race']
+        && data.status in ['pending', 'accepted', 'declined']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // 1. Private User Profile (Owner-only, PII strictly isolated here)
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'email', 'photoURL', 'provider', 'isGuest',
+          'lastRoom', 'favoriteCar', 'favoriteMods', 'updatedAt'
+        ]);
+      allow delete: if isOwner(userId) && isValidId(userId);
+    }
+
+    // 2. Public Cross-Device Presence (Zero PII, list requires online == true)
+    match /presence/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn() && resource.data.online == true;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidPlayerPresence(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidPlayerPresence(incoming())
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'photoURL', 'isGuest', 'device', 'status', 'roomCode',
+          'vehicleName', 'vehicleColor', 'archetype', 'online', 'lastSeenMs', 'updatedAt'
+        ]);
+      allow delete: if isOwner(userId) && isValidId(userId);
+    }
+
+    // 3. Cross-Device Drive / Race Invites (Sender & Recipient only)
+    match /invites/{inviteId} {
+      allow get: if isSignedIn()
+        && isValidId(inviteId)
+        && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+      allow list: if isSignedIn()
+        && (resource.data.toUid == request.auth.uid || resource.data.fromUid == request.auth.uid);
+      allow create: if isSignedIn()
+        && isValidId(inviteId)
+        && isValidGameInvite(incoming())
+        && incoming().fromUid == request.auth.uid
+        && incoming().toUid != request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/presence/$(incoming().toUid));
+      allow update: if isSignedIn()
+        && isValidId(inviteId)
+        && isValidGameInvite(incoming())
+        && request.auth.uid == existing().toUid
+        && existing().status == 'pending'
+        && incoming().status in ['accepted', 'declined']
+        && incoming().fromUid == existing().fromUid
+        && incoming().fromName == existing().fromName
+        && incoming().toUid == existing().toUid
+        && incoming().roomCode == existing().roomCode
+        && incoming().mode == existing().mode
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isSignedIn()
+        && isValidId(inviteId)
+        && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+    }
+  }
+}

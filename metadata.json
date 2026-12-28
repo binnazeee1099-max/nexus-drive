@@ -1,0 +1,8 @@
+{
+  "name": "Remix NEXUS DRIVE",
+  "description": "Next-generation photorealistic open-world multiplayer 3D driving game featuring dynamic weather, seasons, coastal highways, underground tunnels, vehicle customization, and live WebSocket multiplayer.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
